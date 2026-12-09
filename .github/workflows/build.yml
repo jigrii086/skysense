@@ -34,6 +34,21 @@ jobs:
           python -m pip install --upgrade pip
           pip install buildozer "cython<3" virtualenv setuptools
 
+      - name: First pass (downloads the SDK, is allowed to stop early)
+        run: buildozer -v android debug || true
+
+      - name: Install stable Android build-tools
+        run: |
+          SDK="$HOME/.buildozer/android/platform/android-sdk"
+          SM=$(find "$SDK" -name sdkmanager -type f | head -n 1)
+          echo "sdkmanager found at: $SM"
+          yes | "$SM" --sdk_root="$SDK" "platform-tools" "platforms;android-34" "build-tools;34.0.0" || true
+          ls "$SDK/build-tools"
+          test -d "$SDK/build-tools/34.0.0"
+
+      - name: Stop Buildozer from updating the SDK again
+        run: sed -i '/^\[app\]/a android.skip_update = True' buildozer.spec
+
       - name: Build APK
         run: buildozer -v android debug
 
