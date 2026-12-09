@@ -1,7 +1,7 @@
 """
 SkySense Mobile v2 - weather app (Kivy + Open-Meteo, no API key)
 
-Test on PC first:   pip install kivy requests   ->   python main.py
+Test on PC first:   pip install kivy certifi   ->   python main.py
 Then build the APK with Buildozer (requirements stay the same).
 File name MUST stay main.py (Buildozer looks for it).
 
@@ -9,11 +9,13 @@ Pages:  Home | Details | Week | Cities | More(Settings)
 """
 import json
 import os
+import ssl
 import threading
+import urllib.parse
+import urllib.request
 from datetime import datetime, timezone
 from math import cos, pi, radians, sin
 
-import requests
 from kivy.app import App
 from kivy.clock import Clock
 from kivy.core.window import Window
@@ -37,6 +39,21 @@ if platform not in ("android", "ios"):
 GEO_URL = "https://geocoding-api.open-meteo.com/v1/search"
 WX_URL = "https://api.open-meteo.com/v1/forecast"
 AQ_URL = "https://air-quality-api.open-meteo.com/v1/air-quality"
+
+# --- HTTPS without the "requests" package (fewer dependencies = easier APK build) ---
+try:
+    import certifi
+    SSL_CTX = ssl.create_default_context(cafile=certifi.where())
+except Exception:
+    SSL_CTX = ssl.create_default_context()
+
+
+def http_get_json(url, params, timeout=12):
+    full = url + "?" + urllib.parse.urlencode(params)
+    req = urllib.request.Request(full, headers={"User-Agent": "SkySense/2.0"})
+    with urllib.request.urlopen(req, timeout=timeout, context=SSL_CTX) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
 
 THEMES = {
     "Dark": dict(bg="#0a0f1e", nav="#0e1424", card="#111a2e", card2="#1b2846",
@@ -185,25 +202,19 @@ def fetch_weather(lat, lon, days=7):
         "daily": "temperature_2m_max,temperature_2m_min,sunrise,sunset,uv_index_max,"
                  "weather_code,daylight_duration,precipitation_probability_max",
     }
-    r = requests.get(WX_URL, params=params, timeout=12)
-    r.raise_for_status()
-    return r.json()
+    return http_get_json(WX_URL, params, 12)
 
 
 def fetch_air(lat, lon):
     params = {"latitude": lat, "longitude": lon, "timezone": "auto",
               "current": "us_aqi,pm10,pm2_5"}
-    r = requests.get(AQ_URL, params=params, timeout=10)
-    r.raise_for_status()
-    return r.json()
+    return http_get_json(AQ_URL, params, 10)
 
 
 def geocode_search(query, count=5):
-    r = requests.get(GEO_URL, params={"name": query, "count": count, "language": "en"},
-                     timeout=10)
-    r.raise_for_status()
+    data = http_get_json(GEO_URL, {"name": query, "count": count, "language": "en"}, 10)
     out = []
-    for c in r.json().get("results") or []:
+    for c in data.get("results") or []:
         out.append({"name": c["name"], "country": c.get("country", ""),
                     "admin": c.get("admin1", ""), "lat": c["latitude"], "lon": c["longitude"]})
     return out
