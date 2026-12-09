@@ -6,6 +6,8 @@ source.dir = .
 source.include_exts = py,png,jpg,kv,atlas,json
 version = 2.0
 requirements = python3,kivy==2.3.1,certifi
+p4a.branch = develop
+orientation = portrait
 orientation = portrait
 fullscreen = 0
 
